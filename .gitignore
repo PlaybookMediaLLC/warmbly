@@ -120,3 +120,7 @@ compliance/
 
 # Local Cloudflare Worker dev state (wrangler dev)
 .wrangler/
+
+# Python bytecode caches (e.g. qa/scripts/kokoro_tts.py)
+__pycache__/
+*.py[cod]

@@ -1,0 +1,109 @@
+name: PR Video Evidence
+
+# Validates narrated PR video evidence availability, commit freshness, required metadata,
+# independent review completion, test results, and binary artifact hygiene.
+# Prepared for use as a required branch protection check (`pr-video-evidence`) once tested and approved.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  merge_group:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  pr-video-evidence:
+    name: pr-video-evidence
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pass through on merge_group
+        if: github.event_name == 'merge_group'
+        run: echo "PR video evidence was already validated on the pull request prior to merge queue entry."
+
+      - name: Checkout PR head (for validator unit tests only)
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+
+      - name: Checkout trusted base validator script
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .validator-base
+          sparse-checkout: |
+            .github/scripts
+
+      - name: Run validator unit tests
+        if: github.event_name == 'pull_request'
+        run: node --test .github/scripts/validate-pr-evidence.test.mjs
+
+      - name: Validate PR narrated video evidence
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("node:fs");
+            const baseValidator = `${process.env.GITHUB_WORKSPACE}/.validator-base/.github/scripts/validate-pr-evidence.mjs`;
+            const headValidator = `${process.env.GITHUB_WORKSPACE}/.github/scripts/validate-pr-evidence.mjs`;
+            // Always load the enforcement script from the trusted base branch once present so PRs cannot self-disable the gate.
+            const validatorPath = fs.existsSync(baseValidator) ? baseValidator : headValidator;
+            if (!fs.existsSync(baseValidator)) {
+              core.notice("Base branch does not yet contain validate-pr-evidence.mjs; using PR copy for bootstrap validation.");
+            }
+            const { validatePrEvidence } = await import(validatorPath);
+            const pr = context.payload.pull_request;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const pullNumber = pr.number;
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: pullNumber,
+              per_page: 100,
+            });
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner,
+              repo,
+              pull_number: pullNumber,
+              per_page: 100,
+            });
+
+            const result = validatePrEvidence({
+              headSha: pr.head.sha,
+              prAuthor: pr.user?.login,
+              prBody: pr.body || "",
+              comments: comments.map((c) => ({
+                id: c.id,
+                author: c.user?.login,
+                authorAssociation: c.author_association,
+                body: c.body || "",
+              })),
+              changedFiles: files.map((f) => f.filename),
+            });
+
+            const summaryLines = [
+              `## pr-video-evidence`,
+              `- PR: #${pullNumber} (\`${pr.head.sha.slice(0, 9)}\`)`,
+              `- Draft: ${pr.draft ? "yes" : "no"}`,
+              `- Validator source: \`${fs.existsSync(baseValidator) ? "base-branch" : "pr-bootstrap"}\``,
+              `- Status: ${result.ok ? "PASSED" : "FAILED"}`,
+            ];
+            if (result.meta) {
+              summaryLines.push(
+                `- Surface: \`${result.meta.surface}\``,
+                `- Evidence source: \`${result.source}\``,
+                `- Videos: ${(result.meta.videos || []).length}`,
+              );
+            }
+            if (result.errors.length > 0) {
+              summaryLines.push("", "### Blocking issues", ...result.errors.map((e) => `- ${e}`));
+            }
+            await core.summary.addRaw(summaryLines.join("\n") + "\n").write();
+
+            if (!result.ok) {
+              for (const err of result.errors) core.error(err);
+              core.setFailed(`pr-video-evidence failed with ${result.errors.length} issue(s). Keep the PR in draft until resolved.`);
+            }

@@ -12,6 +12,7 @@
     "stack": "bash scripts/stack.sh",
     "proof": "playwright test",
     "proof:fresh": "bash scripts/stack.sh reset-data && playwright test",
+    "video-evidence": "node scripts/video-evidence.ts",
     "aria": "node scripts/aria.ts",
     "share": "node scripts/publish.ts",
     "typecheck": "tsc --noEmit -p ."

@@ -34,7 +34,7 @@ export default defineConfig({
     video: "off",
     screenshot: "off",
     // Trace screenshots would start a small screencast first, and the recorder would share its size.
-    trace: { mode: "retain-on-failure", screenshots: false, snapshots: true },
+    trace: { mode: process.env.QA_NARRATED === "1" ? "on" : "retain-on-failure", screenshots: false, snapshots: true },
     // Human pacing, so a reviewer can follow each click in the video.
     launchOptions: { slowMo: Number(process.env.QA_SLOWMO ?? 250) },
   },
