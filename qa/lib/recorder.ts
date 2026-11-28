@@ -173,24 +173,47 @@ export async function encodeFrames(framesDir: string, out: string, opts: EncodeO
   // Mix each narration segment at its exact millisecond offset on a clean 48 kHz stereo AAC track bounded to raw video duration.
   const rawDuration = Math.max(0.1, probeVideo(rawTarget).durationSec);
   const durStr = rawDuration.toFixed(3);
-  const inputs: string[] = ["-i", rawTarget];
-  const audioFilters: string[] = [];
+  const cueInputs: string[] = [];
+  const mixPreFilters: string[] = [];
   const mixLabels: string[] = [];
   cues.forEach((cue, i) => {
-    inputs.push("-i", cue.audioFile);
+    cueInputs.push("-i", cue.audioFile);
+    const delayMs = Math.max(0, Math.round(cue.startMs));
+    const label = `a${i}`;
+    mixPreFilters.push(
+      `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=${delayMs}|${delayMs}[${label}]`,
+    );
+    mixLabels.push(`[${label}]`);
+  });
+
+  const mixExpr =
+    mixLabels.length === 1
+      ? `${mixLabels[0]}highpass=f=75`
+      : `${mixLabels.join("")}amix=inputs=${mixLabels.length}:duration=longest:dropout_transition=0:normalize=0,highpass=f=75`;
+
+  // Pass 1: measure true loudness across the mixed speech track so Pass 2 applies linear gain with zero pumping across silent gaps.
+  const measured = await measureLoudnorm(cueInputs, [...mixPreFilters, `${mixExpr},loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json[m]`].join(";"));
+  const voiceMaster = measured
+    ? `highpass=f=75,loudnorm=I=-16:TP=-1.5:LRA=11:linear=true:measured_I=${measured.input_i}:measured_LRA=${measured.input_lra}:measured_TP=${measured.input_tp}:measured_thresh=${measured.input_thresh}:offset=${measured.target_offset},aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo`
+    : "highpass=f=75,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
+
+  const inputs: string[] = ["-i", rawTarget, ...cueInputs];
+  const audioFilters: string[] = [];
+  const muxLabels: string[] = [];
+  cues.forEach((cue, i) => {
     const delayMs = Math.max(0, Math.round(cue.startMs));
     const label = `a${i}`;
     audioFilters.push(
       `[${i + 1}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay=${delayMs}|${delayMs}[${label}]`,
     );
-    mixLabels.push(`[${label}]`);
+    muxLabels.push(`[${label}]`);
   });
 
-  if (mixLabels.length === 1) {
-    audioFilters.push(`${mixLabels[0]}apad=whole_dur=${durStr},atrim=0:${durStr},asetpts=N/SR/TB[aout]`);
+  if (muxLabels.length === 1) {
+    audioFilters.push(`${muxLabels[0]}${voiceMaster},apad=whole_dur=${durStr},atrim=0:${durStr},asetpts=N/SR/TB[aout]`);
   } else {
     audioFilters.push(
-      `${mixLabels.join("")}amix=inputs=${mixLabels.length}:duration=longest:dropout_transition=0:normalize=0,apad=whole_dur=${durStr},atrim=0:${durStr},asetpts=N/SR/TB[aout]`,
+      `${muxLabels.join("")}amix=inputs=${muxLabels.length}:duration=longest:dropout_transition=0:normalize=0,${voiceMaster},apad=whole_dur=${durStr},atrim=0:${durStr},asetpts=N/SR/TB[aout]`,
     );
   }
 
@@ -230,7 +253,7 @@ export async function encodeFrames(framesDir: string, out: string, opts: EncodeO
       "-c:a",
       "aac",
       "-b:a",
-      "128k",
+      "160k",
       "-ar",
       "48000",
       "-ac",
@@ -243,6 +266,48 @@ export async function encodeFrames(framesDir: string, out: string, opts: EncodeO
 
   await shrinkIfNeeded(out, crf, preset, true);
   rmSync(framesDir, { recursive: true, force: true });
+}
+
+type LoudnormStats = {
+  input_i: number;
+  input_tp: number;
+  input_lra: number;
+  input_thresh: number;
+  target_offset: number;
+};
+
+async function measureLoudnorm(inputs: string[], filterComplex: string): Promise<LoudnormStats | undefined> {
+  const args = ["-hide_banner", "-loglevel", "info", "-y", ...inputs, "-filter_complex", filterComplex, "-map", "[m]", "-f", "null", "-"];
+  let stderr = "";
+  const child = spawn("ffmpeg", args, { stdio: ["ignore", "ignore", "pipe"] });
+  child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+  const code = await new Promise<number | null>((resolve) => {
+    child.on("error", () => resolve(null));
+    child.on("close", resolve);
+  });
+  if (code !== 0) return undefined;
+  const jsonMatch = stderr.match(/\{\s*"input_i"\s*:[\s\S]*?\}/);
+  if (!jsonMatch) return undefined;
+  try {
+    const raw = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+    const parseField = (key: string, min: number, max: number): number => {
+      const v = raw[key];
+      if (typeof v !== "string" || !v.trim()) return NaN;
+      const n = Number(v);
+      return Number.isFinite(n) && n >= min && n <= max ? n : NaN;
+    };
+    const stats: LoudnormStats = {
+      input_i: parseField("input_i", -99, 0),
+      input_tp: parseField("input_tp", -99, 99),
+      input_lra: parseField("input_lra", 0, 99),
+      input_thresh: parseField("input_thresh", -99, 0),
+      target_offset: parseField("target_offset", -99, 99),
+    };
+    if (Object.values(stats).some((n) => !Number.isFinite(n))) return undefined;
+    return stats;
+  } catch {
+    return undefined;
+  }
 }
 
 async function shrinkIfNeeded(out: string, crf: number, preset: string, hasAudio: boolean): Promise<void> {

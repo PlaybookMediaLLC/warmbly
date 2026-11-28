@@ -19,7 +19,7 @@ test("narrated contacts search, empty-state edge case, and details verification"
   await expect(searchBox).toBeVisible();
 
   await proof.narrate(
-    "We are verifying the Contacts directory against the isolated seeded Warmbly stack. First, we highlight the search input and filter for Beth.",
+    "Here's the Contacts page running on our local stack. First, let's search for Beth to make sure live filtering narrows the table cleanly.",
     {
       highlight: searchBox,
       label: "Contact search input",
@@ -40,7 +40,7 @@ test("narrated contacts search, empty-state edge case, and details verification"
   await expect(page.getByRole("row", { name: /Carlos Diaz/ })).toBeHidden();
 
   await proof.narrate(
-    "The table narrowed cleanly to Beth Chen while non-matching contacts such as Carlos Diaz are hidden, confirming live search filtering.",
+    "You can see the table filters right down to Beth Chen, and unrelated contacts like Carlos Diaz drop out immediately.",
     {
       highlight: bethRow,
       label: "Matched contact row",
@@ -50,7 +50,7 @@ test("narrated contacts search, empty-state edge case, and details verification"
   await proof.shot("search-results", { caption: "Search narrowed to Beth Chen" });
 
   await proof.narrate(
-    "Next, we check the empty-results edge case by searching for a nonexistent contact string so the UI handles zero matches without errors.",
+    "Next, let's check the zero-match edge case with a query that doesn't exist, to make sure the empty state renders cleanly without any errors.",
     {
       highlight: searchBox,
       label: "Zero-match edge case",
@@ -65,13 +65,14 @@ test("narrated contacts search, empty-state edge case, and details verification"
   );
 
   await expect(bethRow).toBeHidden();
+  await expect(page.getByText("No contacts match")).toBeVisible();
   await proof.shot("empty-search-state", { caption: "Empty search edge case hides unmatched rows" });
 
   await searchBox.fill("beth");
   await expect(bethRow).toBeVisible();
 
   await proof.narrate(
-    "Restoring the query brings Beth Chen back immediately. Clicking the row opens the contact details panel displaying the verified email address.",
+    "When we bring Beth back and click her row, the contact details drawer slides open with her saved record.",
     {
       highlight: bethRow,
       label: "Open contact details",
@@ -89,7 +90,7 @@ test("narrated contacts search, empty-state edge case, and details verification"
   await expect(emailText).toBeVisible();
 
   await proof.narrate(
-    "The contact details panel rendered Beth Chen's email address as expected. All three contacts acceptance criteria are verified.",
+    "Her email address renders right at the top of the drawer, confirming search, empty state, and contact details all work end to end.",
     {
       highlight: emailText,
       label: "Verified contact email",

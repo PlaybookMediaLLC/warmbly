@@ -384,8 +384,9 @@ preserve `trace.zip` alongside `raw.mp4`, `video.mp4`, `captions.srt`,
 
 ## Recording settings
 
-1920x1080 at 30 fps, H.264 CRF 18 (`slow` preset), yuv420p plus 48 kHz stereo
-AAC audio for narrated runs so every browser's player shows and plays it. A clip
+1920x1080 at 30 fps, H.264 CRF 18 (`slow` preset), yuv420p plus 160k 48 kHz
+stereo AAC audio mastered to `-16 LUFS` (two-pass linear `loudnorm`) for
+narrated runs so every browser's player shows and plays it cleanly. A clip
 over 10 MB is re-encoded smaller (preserving AAC audio). Frames come from
 Playwright's screencast at full size and are encoded here, because Playwright's
 built-in `video` option is VP8 at 1 Mbit/s and smears text. The video starts at
@@ -405,10 +406,12 @@ smaller screencast first, and the recorder refuses frames below 1080p.
 | `QA_VIDEO_ON_FAIL` | | `1` encodes failed flows too |
 | `QA_NARRATED` | `0` (`1` via `video-evidence`) | enable TTS narration, burned captions, `raw.mp4`, and `trace.zip` |
 | `QA_SURFACE` | `web` | target surface (`web`, `admin`, `site`, `backend`) |
-| `QA_TTS_PROVIDER` | `kokoro` | `kokoro` (local default), `espeak` (local), `openai`, or `elevenlabs` |
-| `QA_TTS_VOICE` | `af_heart` | voice name for the active TTS provider |
-| `QA_TTS_SPEED` | `1.05` | speech rate multiplier (`0.5` to `2.5`) |
-| `QA_TTS_ALLOW_FALLBACK` | `0` | `1` allows local `espeak-ng` fallback when Kokoro fails |
+| `QA_TTS_PROVIDER` | `kokoro` | `kokoro` (local neural default), `espeak` (local debug only; rejected by PR CI), `openai`, or `elevenlabs` |
+| `QA_TTS_VOICE` | `af_heart` | voice name or Kokoro blend (e.g. `af_heart`, `af_bella`, `am_michael`, `af_heart:0.7,af_bella:0.3`) |
+| `QA_TTS_SPEED` | `0.98` | calm conversational speech rate multiplier (`0.5` to `2.0`) |
+| `QA_TTS_SENTENCE_PAUSE` | `0.32` | natural pause in seconds between sentences (Kokoro) |
+| `QA_TTS_CLAUSE_PAUSE` | `0.14` | natural pause in seconds at commas/clauses (Kokoro) |
+| `QA_TTS_ALLOW_FALLBACK` | `0` | `1` allows local `espeak-ng` fallback during offline debugging (rejected by PR CI) |
 | `QA_TTS_ALLOW_CLOUD` | `0` | `1` explicitly opts in to cloud TTS (`openai` or `elevenlabs`) |
 | `QA_TTS_CLOUD_FALLBACK` | | explicit cloud fallback provider (`openai` or `elevenlabs`; requires `QA_TTS_ALLOW_CLOUD=1`) |
 | `QA_KOKORO_MODEL_DIR` | `~/.cache/warmbly-tts/kokoro` | directory holding verified Kokoro ONNX model and voices |

@@ -28,14 +28,18 @@ second recording system:
   `proof.chapter`, `proof.shot`, `proof.dwell`, plus narrated verification
   helpers `proof.narrate`, `proof.highlight`, `proof.clearHighlight`,
   `proof.zoom`, `proof.resetZoom`, and `proof.criterion`.
-- `qa/lib/tts.ts` and `qa/scripts/kokoro_tts.py`: local Kokoro TTS (`kokoro-onnx`,
-  default provider) with content-addressed caching under
-  `qa/.artifacts/tts-cache/`, optional explicit cloud fallback (`openai` or
-  `elevenlabs`), and local `espeak-ng` fallback.
+- `qa/lib/tts.ts` and `qa/scripts/kokoro_tts.py`: local Kokoro neural TTS
+  (`kokoro-onnx`, default `af_heart` at calm `0.98` speed, natural sentence and
+  clause pauses, spoken-only engineering pronunciation fixes, optional voice
+  blending, content-addressed cache under `qa/.artifacts/tts-cache/`), optional
+  explicit cloud neural fallback (`openai` or `elevenlabs` via
+  `QA_TTS_ALLOW_CLOUD=1`), and local `espeak-ng` fallback for offline debugging
+  only (rejected by `publish.ts` and `pr-video-evidence` CI).
 - `qa/lib/recorder.ts` and `qa/lib/global-teardown.ts`: 1920x1080 @ 30 fps
-  screencast capture, raw footage preservation (`raw.mp4`), synchronized AAC
-  narration muxing, burned-in legible captions, `.srt`/`.vtt` subtitles,
-  transcript (`transcript.txt`), and `ffprobe` validation.
+  screencast capture, raw footage preservation (`raw.mp4`), non-invasive FFmpeg
+  `zoompan` camera zoom, two-pass linear `-16 LUFS` voice mastering into 160k
+  48 kHz stereo AAC, native 1920x1080 `.ass` burned-in captions, `.srt`/`.vtt`
+  subtitles, transcript (`transcript.txt`), and `ffprobe` validation.
 - `qa/lib/evidence.ts`: structured `evidence.json` manifest, `ffprobe` codec
   validator, and secret/credential scanner.
 - `qa/scripts/video-evidence.ts`: unified `pnpm video-evidence` CLI supporting

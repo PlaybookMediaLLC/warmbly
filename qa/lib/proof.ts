@@ -406,7 +406,7 @@ export const test = base.extend<{ proof: Proof; signedIn: boolean; seed: Seed; a
         frames: keep ? frames : undefined,
         traceSrc: join(info.outputDir, "trace.zip"),
         narrated: proof.cues.length > 0,
-        ttsProvider: proof.cues[0]?.provider,
+        ttsProvider: proof.cues.some((c) => c.provider === "espeak") ? "espeak" : proof.cues[0]?.provider,
         routes: [...proof.routes],
         cues: proof.cues.length ? proof.cues : undefined,
         zooms: proof.zooms.length ? proof.zooms : undefined,

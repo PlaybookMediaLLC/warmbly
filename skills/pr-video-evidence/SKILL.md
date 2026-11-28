@@ -346,17 +346,35 @@ source recording (`raw.mp4`).
 
 ## 9. Spoken narration
 
-Every applicable demonstration must include clear, intelligible spoken
-narration:
+Every applicable demonstration must include clear, natural, human-sounding
+spoken narration:
 
-- Use local text-to-speech by default: **Kokoro** (`kokoro-onnx`).
+- Use local neural text-to-speech by default: **Kokoro** (`kokoro-onnx`,
+  default voice `af_heart` at calm conversational speed `0.98`, natural sentence
+  and clause pauses, and `-16 LUFS` voice loudness mastering).
 - Reuse existing repository narration tooling rather than adding duplicate
   dependencies.
-- An approved cloud TTS provider (such as OpenAI or ElevenLabs) may be used only
-  as an explicit, configured fallback when local synthesis is unavailable. Never
-  silently send sensitive data to external services.
+- Never publish robotic formant speech (such as `espeak-ng`) as final PR
+  evidence; `pr-video-evidence` CI rejects robotic `espeak` recordings.
+- An approved cloud neural TTS provider (such as OpenAI or ElevenLabs) may be
+  used only as an explicit, configured fallback when local synthesis is
+  unavailable. Never silently send sensitive data to external services.
 - Generate narration per demonstration beat, measure actual audio duration, and
   synchronize the recording timeline to each segment.
+
+Write narration so it sounds like a real engineer walking a teammate through a
+screen share:
+
+- Use natural conversational phrasing and everyday contractions (`here's`,
+  `we're`, `let's`, `doesn't`, `it's`).
+- Vary sentence length and connect beats naturally (`First, let's...`,
+  `You can see...`, `Next, let's check...`, `Clicking the row opens...`).
+- Avoid stiff, repetitive boilerplate (`"We are verifying X. All acceptance
+  criteria are verified."`).
+- Refer to controls and screens in plain English rather than reading raw file
+  paths, `snake_case` identifiers, or internal test IDs aloud.
+- Normalize technical acronyms and product names in spoken synthesis when
+  needed while keeping on-screen captions spelled normally.
 
 Narration must explain:
 
@@ -368,9 +386,9 @@ Narration must explain:
 - Which acceptance criteria are demonstrated.
 - Relevant edge cases, limitations, or outstanding concerns.
 
-Use direct, factual engineering language. Describe only observed, verified
-behavior. Never claim an outcome succeeded unless verified. Do not add music,
-promotional language, generic intros, or decorative filler.
+Describe only observed, verified behavior. Never claim an outcome succeeded
+unless verified. Do not add music, promotional language, generic intros, or
+decorative filler.
 
 ## 10. Audio and video synchronization
 

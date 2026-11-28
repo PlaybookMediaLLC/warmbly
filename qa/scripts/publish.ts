@@ -315,6 +315,14 @@ function main(): void {
   if (flags.has("--no-video") && evidence && !evidence.notApplicable) {
     die("--no-video cannot be used when publishing narrated video evidence; remove --no-video so the MP4 is attached");
   }
+  if (
+    evidence &&
+    !evidence.notApplicable &&
+    !flags.has("--allow-failed") &&
+    (evidence.environment.ttsProvider === "espeak" || evidence.videos.some((v) => v.ttsProvider === "espeak"))
+  ) {
+    die("refusing to publish robotic espeak narration; re-record with local Kokoro neural TTS (`--tts kokoro`)");
+  }
 
   const failed = flows.filter((f) => f.status !== "passed");
   if (failed.length && !flags.has("--allow-failed")) {
