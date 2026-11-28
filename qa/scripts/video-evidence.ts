@@ -92,7 +92,7 @@ function parseArgs(argv: string[]) {
             "  --surface web|admin|site|backend       Target surface (default: web)",
             "  --filter <pattern>                     Playwright flow filter for UI surfaces",
             "  --fresh                                Reset local QA stack seed data before recording",
-            "  --tts kokoro|openai|elevenlabs|espeak  TTS provider (default: kokoro)",
+            "  --tts kokoro|openai|elevenlabs|espeak  TTS provider (default: kokoro; espeak is local debug only, rejected by PR CI)",
             "  --voice <name>                         Override TTS voice",
             "  --scenario <path>                      Scenario JSON for --surface backend",
             "  --not-applicable <reason>              Explicitly justify genuinely non-demonstrable changes",
@@ -235,6 +235,13 @@ async function main(): Promise<void> {
     if (!flow.narrated || !flow.probe.hasAudio || flow.probe.audioCodec !== "aac") {
       die(`flow "${flow.title}" must include synchronized AAC narration audio (use proof.narrate() in the flow)`);
     }
+    const effectiveProvider =
+      flow.cues?.some((c) => c.provider === "espeak") || flow.ttsProvider === "espeak" ? "espeak" : flow.ttsProvider;
+    if (effectiveProvider === "espeak") {
+      console.warn(
+        `video-evidence: warning: "${flow.title}" used robotic espeak TTS; PR CI requires natural neural TTS (kokoro)`,
+      );
+    }
     assertAudioAudible(flow.video);
     if (!flow.captionsSrt || !existsSync(flow.captionsSrt)) die(`flow "${flow.title}" missing captions.srt`);
     if (!flow.captionsVtt || !existsSync(flow.captionsVtt)) die(`flow "${flow.title}" missing captions.vtt`);
@@ -259,7 +266,7 @@ async function main(): Promise<void> {
       audioCodec: flow.probe.audioCodec,
       narrated: true,
       captions: true,
-      ttsProvider: flow.ttsProvider,
+      ttsProvider: effectiveProvider,
     });
   }
 
@@ -284,7 +291,7 @@ async function main(): Promise<void> {
       mode: run.mode,
       webURL: run.webURL,
       seed: run.mode === "sandbox" ? "sandbox" : run.mode === "backend" ? "local" : "rich",
-      ttsProvider: videos[0]?.ttsProvider,
+      ttsProvider: videos.some((v) => v.ttsProvider === "espeak") ? "espeak" : videos[0]?.ttsProvider,
     },
     acceptanceCriteria: criteria.length
       ? criteria

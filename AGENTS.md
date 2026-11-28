@@ -268,14 +268,16 @@ for all pull requests.
 - **narrated, annotated verification profile.** Use `pnpm video-evidence` in
   `qa/` (extending the existing `qa/` Playwright harness; existing silent
   `pnpm proof <filter>` flows remain intact). Recordings default to 1920x1080 at
-  30 fps, H.264 video + AAC audio (`yuv420p`), using local Kokoro TTS by default
-  (with an approved cloud TTS provider only as an explicit configured fallback),
-  synchronized spoken narration, visible cursor movements and click indicators,
-  bounding boxes and highlights, smooth restrained zoom where helpful, legible
-  burned-in captions plus `.srt`/`.vtt` and `transcript.txt`, preserved raw
-  footage (`raw.mp4`) and Playwright trace (`trace.zip`), and a structured
-  `evidence.json` manifest bound to the exact `HEAD` commit SHA. No music,
-  promotional language, or decorative animations
+  30 fps, H.264 video + 160k AAC audio (`yuv420p`, `-16 LUFS` voice mastering),
+  using natural human-sounding local Kokoro neural TTS by default (calm `0.98`
+  pacing, conversational phrasing, contractions, natural pauses, spoken-only
+  tech pronunciation normalization; never robotic `espeak` on PRs; cloud TTS
+  only via explicit opt-in), synchronized spoken narration, visible cursor
+  movements and click indicators, bounding boxes and highlights, smooth
+  restrained zoom where helpful, legible burned-in captions plus `.srt`/`.vtt`
+  and `transcript.txt`, preserved raw footage (`raw.mp4`) and Playwright trace
+  (`trace.zip`), and a structured `evidence.json` manifest bound to the exact
+  `HEAD` commit SHA. No music, promotional language, or decorative animations
 - **backend, infrastructure, and non-UI changes.** For changes without a
   user-facing interface, demonstrate observable behavior through
   `pnpm video-evidence --surface backend` (narrated terminal recordings of real

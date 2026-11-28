@@ -11,6 +11,7 @@ const GITHUB_VIDEO_ATTACHMENT_RE =
 const DISALLOWED_COMMITTED_FILE_RE =
   /(?:\.(?:mp4|mov|webm|mkv|avi|wav|mp3|m4a|onnx|py[cod])$|^qa\/\.artifacts\/|^qa\/.*\/trace\.zip$)/i;
 const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+const ALLOWED_TTS_PROVIDERS = new Set(["kokoro", "openai", "elevenlabs"]);
 
 const SECRET_PATTERNS = [
   ["Stripe live secret key", /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/],
@@ -214,6 +215,14 @@ export function validatePrEvidence({ headSha, prBody, comments = [], changedFile
     if (meta.notApplicable) {
       errors.push(`\`notApplicable\` may only be set when \`surface\` is \`not-applicable\` (got \`${meta.surface}\`).`);
     }
+    if (meta.environment?.ttsProvider !== undefined) {
+      const envTts = typeof meta.environment.ttsProvider === "string" ? meta.environment.ttsProvider.trim().toLowerCase() : "";
+      if (!ALLOWED_TTS_PROVIDERS.has(envTts)) {
+        errors.push(
+          `Environment TTS provider "${String(meta.environment.ttsProvider)}" is not an approved neural TTS provider (allowed: kokoro, openai, elevenlabs).`,
+        );
+      }
+    }
     if (!Array.isArray(meta.videos) || meta.videos.length === 0) {
       errors.push("At least one narrated video recording must be listed in `videos`.");
     } else {
@@ -222,6 +231,12 @@ export function validatePrEvidence({ headSha, prBody, comments = [], changedFile
         if (v.pixFmt !== "yuv420p") errors.push(`Video "${v.slug}" must use yuv420p pixel format (got "${v.pixFmt}").`);
         if (v.audioCodec !== "aac" || v.narrated !== true) {
           errors.push(`Video "${v.slug}" must include synchronized AAC narration.`);
+        }
+        const videoTts = typeof v.ttsProvider === "string" ? v.ttsProvider.trim().toLowerCase() : "";
+        if (!ALLOWED_TTS_PROVIDERS.has(videoTts)) {
+          errors.push(
+            `Video "${v.slug}" must use an approved natural neural TTS provider (allowed: kokoro, openai, elevenlabs; got "${String(v.ttsProvider ?? "")}").`,
+          );
         }
         if (v.captions !== true) errors.push(`Video "${v.slug}" must include synchronized captions.`);
         if (v.width !== 1920 || v.height !== 1080) {

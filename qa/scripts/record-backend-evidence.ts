@@ -336,7 +336,7 @@ export async function recordBackendScenario(scenarioPath: string): Promise<FlowM
       captionsAss,
       transcript,
       narrated: true,
-      ttsProvider: cues[0]?.provider,
+      ttsProvider: cues.some((c) => c.provider === "espeak") ? "espeak" : cues[0]?.provider,
       routes: [scenario.route ?? "backend://terminal"],
       cues,
       criteria,

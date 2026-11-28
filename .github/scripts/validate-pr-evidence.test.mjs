@@ -321,3 +321,75 @@ test("still rejects when the newest trusted comment has malformed metadata", () 
   assert.equal(res.ok, false);
   assert.ok(res.errors.some((e) => /invalid/.test(e)));
 });
+
+test("rejects robotic, case-variant, alias, or omitted TTS providers", () => {
+  for (const badTts of ["espeak", "ESPEAK", "espeak-ng", "", undefined]) {
+    const res = validatePrEvidence({
+      headSha: HEAD_SHA,
+      prBody: wrapBody(
+        makeValidMeta({
+          environment: { mode: "lite", webURL: "http://localhost:15280", seed: "rich", ttsProvider: "kokoro" },
+          videos: [
+            {
+              slug: "bad-tts",
+              title: "Bad TTS clip",
+              width: 1920,
+              height: 1080,
+              fps: 30,
+              durationSec: 32,
+              videoCodec: "h264",
+              pixFmt: "yuv420p",
+              audioCodec: "aac",
+              narrated: true,
+              captions: true,
+              ttsProvider: badTts,
+            },
+          ],
+        }),
+      ),
+    });
+    assert.equal(res.ok, false, `expected failure for ttsProvider=${String(badTts)}`);
+    assert.ok(res.errors.some((e) => /approved natural neural TTS provider/.test(e)));
+  }
+});
+
+test("rejects unapproved environment.ttsProvider even when video lists kokoro", () => {
+  const res = validatePrEvidence({
+    headSha: HEAD_SHA,
+    prBody: wrapBody(
+      makeValidMeta({
+        environment: { mode: "lite", webURL: "http://localhost:15280", seed: "rich", ttsProvider: "espeak" },
+      }),
+    ),
+  });
+  assert.equal(res.ok, false);
+  assert.ok(res.errors.some((e) => /Environment TTS provider/.test(e)));
+});
+
+test("accepts explicitly approved cloud neural TTS providers such as openai", () => {
+  const res = validatePrEvidence({
+    headSha: HEAD_SHA,
+    prBody: wrapBody(
+      makeValidMeta({
+        environment: { mode: "lite", webURL: "http://localhost:15280", seed: "rich", ttsProvider: "openai" },
+        videos: [
+          {
+            slug: "cloud-neural",
+            title: "Cloud neural clip",
+            width: 1920,
+            height: 1080,
+            fps: 30,
+            durationSec: 35,
+            videoCodec: "h264",
+            pixFmt: "yuv420p",
+            audioCodec: "aac",
+            narrated: true,
+            captions: true,
+            ttsProvider: "openai",
+          },
+        ],
+      }),
+    ),
+  });
+  assert.equal(res.ok, true, res.errors.join("\n"));
+});
