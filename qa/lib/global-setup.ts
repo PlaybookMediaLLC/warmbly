@@ -1,11 +1,20 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ensureSession } from "./auth.ts";
-import { ARTIFACTS, assertLocal, env, QA_DIR, RUN_DIR, touchStack } from "./env.ts";
+import { ARTIFACTS, assertLocal, detectRepository, env, git, QA_DIR, RUN_DIR, touchStack } from "./env.ts";
 import { acquireRecordingLock, releaseRecordingLock } from "./lock.ts";
 
-export type RunInfo = { sha: string; branch: string; dirty: boolean; webURL: string; startedAt: string };
+export type RunInfo = {
+  repository: string;
+  sha: string;
+  branch: string;
+  dirty: boolean;
+  webURL: string;
+  mode: string;
+  surface: "web" | "admin" | "site" | "backend" | "not-applicable";
+  narrated: boolean;
+  startedAt: string;
+};
 
 async function reachable(url: string): Promise<boolean> {
   try {
@@ -13,10 +22,6 @@ async function reachable(url: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function git(...args: string[]): string {
-  return execFileSync("git", args, { cwd: QA_DIR, encoding: "utf8" }).trim();
 }
 
 // Keeps only this run's traces: earlier runs' output directories belong to processes that have exited.
@@ -43,13 +48,14 @@ export default async function globalSetup(): Promise<void> {
   }
   assertLocal(env.webURL);
   assertLocal(env.apiURL);
+  assertLocal(env.mailpitURL);
 
   const down = [];
   if (!(await reachable(env.webURL))) down.push(`dashboard ${env.webURL}`);
   if (!(await reachable(`${env.apiURL}/health`))) down.push(`backend ${env.apiURL}`);
   if (!(await reachable(`${env.mailpitURL}/api/v1/info`))) down.push(`mailpit ${env.mailpitURL}`);
   if (down.length) {
-    throw new Error(`not reachable: ${down.join(", ")}. Start this worktree's stack with \`pnpm stack up\` (in qa/), or run \`pnpm doctor\`.`);
+    throw new Error(`not reachable: ${down.join(", ")}. Start this worktree's stack with \`pnpm stack up\` (in qa/), or run \`pnpm check\`.`);
   }
 
   touchStack();
@@ -64,11 +70,19 @@ export default async function globalSetup(): Promise<void> {
     throw err;
   }
 
+  const rawSurface = process.env.QA_SURFACE ?? "web";
+  const surface: RunInfo["surface"] =
+    rawSurface === "admin" || rawSurface === "site" || rawSurface === "backend" ? rawSurface : "web";
+
   const run: RunInfo = {
+    repository: detectRepository(),
     sha: git("rev-parse", "HEAD"),
     branch: git("rev-parse", "--abbrev-ref", "HEAD"),
     dirty: git("status", "--porcelain").length > 0,
     webURL: env.webURL,
+    mode: env.mode,
+    surface,
+    narrated: process.env.QA_NARRATED === "1",
     startedAt: new Date().toISOString(),
   };
   writeFileSync(join(RUN_DIR, "run.json"), JSON.stringify(run, null, 2));

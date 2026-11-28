@@ -1,3 +1,5 @@
 node_modules/
 # Recordings, stills, saved sessions and the per-worktree stack state. Never committed.
 .artifacts/
+__pycache__/
+*.py[cod]

@@ -1,32 +1,50 @@
-# Proof harness
+# Proof and narrated video evidence harness
 
-Recorded proof for pull requests. A flow is a short scripted Playwright walk
-through the dashboard. Running it produces a 1920x1080 H.264 walkthrough and
-named full-resolution stills, and `pnpm share` puts them on the PR:
+Recorded verification for pull requests. Warmbly requires independent
+engineering review and narrated, visually annotated video evidence for every
+pull request (see `AGENTS.md`, `skills/pr-video-evidence/SKILL.md`, and
+`.agents/skills/pr-video-evidence/SKILL.md`).
 
-- **first publish**: a Proof section appended to the PR description, stills
-  inline, walkthrough videos last
-- **every publish after that**: a comment with before/after pairs for only the
-  stills that changed since the previous publish, the commits in between, and
-  the videos of the flows that changed. Nothing changed means nothing is posted
+Running `pnpm video-evidence` against this worktree's isolated local stack
+produces a 1920x1080 at 30 fps H.264 + AAC MP4 walkthrough with synchronized
+local Kokoro TTS narration, visible cursor movements and click indicators,
+bounding boxes, restrained zoom, burned-in legible captions, `.srt`/`.vtt`
+subtitles, `transcript.txt`, preserved raw footage (`raw.mp4`), Playwright
+trace (`trace.zip`), named full-resolution stills, and a structured
+`evidence.json` manifest. Existing silent `pnpm proof <filter>` flows remain
+intact for backward compatibility.
 
-It is not a test gate and CI does not run it (CI only typechecks it and checks
-the flows load). It exists so a reviewer can see a change without checking it
-out.
+`pnpm share` puts the evidence on the PR via `gh --attach`:
+
+- **first publish**: a Proof / Narrated verification section appended to the PR
+  description (structured acceptance criteria table, automated checks,
+  independent review summary, CI metadata block, inline stills, and attached
+  walkthrough MP4s)
+- **every publish after that**: a comment with before/after pairs for changed
+  stills, the commits in between, addressed vs outstanding feedback, updated
+  narrated videos, and a PR body SHA marker refresh so the `pr-video-evidence`
+  GitHub Actions check re-validates `HEAD`
+
+CI runs `qa-ci` (typecheck, flow load check, and validator unit tests) and the
+`pr-video-evidence` check (validating evidence availability, commit freshness,
+metadata completeness, review completion, test results, and no committed binary
+recordings).
 
 ## When to record
 
-Only for a UI change worth watching. Most PRs need no proof.
+Every pull request requires verification before marking ready for review:
 
-- **record**: a new page, dialog, drawer or multi-step flow; a redesigned or
-  re-laid-out screen; a changed interaction (new controls, new states, a
-  different path through a task); a visible bug fix where the before was
-  visibly broken; or when the user asks for it
-- **skip**: anything without a visible change (backend, API, migrations,
-  workers, tests, CI, docs, refactors, dependency bumps) and small visual
-  tweaks (copy, a label, an icon, spacing or colour nudges). Describe those in
-  the PR text. When unsure, skip
-- **follow-ups**: re-record only when the commit changes what the proof shows
+- **UI changes (`--surface web|admin|site`)**: record a narrated, visually
+  annotated Playwright flow exercising the actual running application, including
+  error states and edge cases
+- **backend, worker, CLI, database, or infra changes (`--surface backend`)**:
+  record a narrated 1920x1080 terminal/API verification scenario exercising real
+  commands, API requests, DB assertions, or test suites
+- **genuinely non-demonstrable changes (`--not-applicable`)**: record an
+  explicit non-applicable justification with passing equivalent automated
+  verification commands; never silently skip
+- **follow-up commits and review feedback**: re-record against the new commit
+  with `--fresh` and never reuse an earlier commit's recording
 
 ## Why scripted
 
@@ -42,10 +60,10 @@ leaves dead air in the video while the model thinks.
 Several agents share this machine, and every stack and browser holds real
 memory. The harness enforces the expensive parts; the rest is on you.
 
-- **one recording at a time, machine-wide.** `pnpm proof` (and `pnpm aria`)
-  take a lock in the system temp directory; a second one waits for the first
-  instead of starting its own Chromium. Never fan recording out to subagents:
-  they would only queue behind each other while each holds a context
+- **one recording at a time, machine-wide.** `pnpm video-evidence`, `pnpm proof`
+  and `pnpm aria` take a lock in the system temp directory; a second one waits
+  for the first instead of starting its own Chromium. Never fan recording out to
+  subagents: they would only queue behind each other while each holds a context
 - **one stack per worktree**, in the smallest mode the flow needs. `lite` is
   enough for anything that only reads or edits records
 - **stop it when you are done**: `pnpm stack down` after `pnpm share`. A stack
@@ -68,38 +86,51 @@ Measured on this repo's dashboard:
 ## One-time setup
 
 ```bash
-make infra              # repo root: the shared postgres (each stack gets its own database in it)
-cd qa && pnpm bootstrap # deps, Playwright's Chromium, the small stack images, then `pnpm check`
+make infra                                                # repo root: shared postgres
+cd qa && pnpm bootstrap                                   # deps, Playwright Chromium, base images
+pip install kokoro-onnx soundfile                         # local Kokoro TTS engine
+python3 scripts/kokoro_tts.py --download-models           # downloads Kokoro v1.0 ONNX models once
+pnpm check                                                # verifies everything is ready
 ```
 
-`pnpm check` verifies node 22.18+, ffmpeg with libx264, Chromium (and that it
-launches), gh 2.99+ and signed in, docker, the shared postgres, the images each
-mode needs, and this worktree's stack. Each failure prints its fix.
+`pnpm check` verifies node 22.18+, ffmpeg with libx264, aac, and subtitles
+(libass), ffprobe, local Kokoro ONNX TTS, Chromium (and that it launches), gh
+2.99+ and signed in, docker, the shared postgres, the images each mode needs,
+and this worktree's stack. Each failure prints its fix.
 
 ## The loop
 
 ```bash
-pnpm stack up                 # this worktree's own stack (lite unless told otherwise)
-pnpm proof contacts           # run the flows whose file or title matches
-git push && gh pr create ...  # the PR has to exist first
-pnpm share                    # publish the last run to this branch's PR
-pnpm stack down               # free the memory
+pnpm stack up                                                      # isolated local stack (lite|full|sandbox)
+pnpm video-evidence --surface web --filter contacts-narrated \
+  --review-file .artifacts/review-report.json                      # record narrated, annotated H.264 + AAC MP4
+git push && gh pr create --draft ...                               # keep PR in draft until verified
+pnpm share                                                         # publish video + metadata + review summary
+pnpm stack down                                                    # free the memory
 ```
 
-After a follow-up commit: push, record the flows your change touched again,
-and `pnpm share`. It posts a comment, never a second description section.
-Record follow-ups with `pnpm proof:fresh <filter>`, which re-seeds the stack
-(about 15 seconds) before recording, so the comparison shows what the commit
-changed and not what background jobs did to the data in the meantime.
+For backend or infrastructure PRs:
+
+```bash
+pnpm video-evidence --surface backend --scenario .artifacts/backend-scenario.json \
+  --review-file .artifacts/review-report.json
+```
+
+For follow-up commits after code changes or PR review feedback: push, record
+again with `--fresh` (re-seeding cleanly before recording), and run
+`pnpm share --feedback-file .artifacts/feedback.json`.
 
 `pnpm share --dry-run` prints the body and the gh command without uploading
-anything, and works before the PR exists. `--no-video` posts stills only,
-`--force` comments even when no still changed, `--replace-body` rewrites the
-description's Proof section instead of commenting (for a re-record nobody has
-reviewed yet), `--allow-failed` publishes a run with failing flows.
+anything, and works before the PR exists. `--no-video` posts stills only (for
+legacy silent `pnpm proof` runs; refused when publishing narrated
+`video-evidence`), `--force` comments even when no still changed,
+`--replace-body` rewrites the description's Proof section instead of commenting
+(for a re-record nobody has reviewed yet), `--allow-failed` publishes a run with
+failing flows.
 
-`share` refuses a run with failing flows and a run recorded at a different
-commit than HEAD, and warns when the tree was dirty or HEAD is not pushed.
+`share` refuses a run with failing flows, any detected credential/token pattern,
+and a run recorded at a different commit than HEAD, and warns when the tree was
+dirty or HEAD is not pushed.
 
 ## The stack
 
@@ -287,6 +318,17 @@ test("search contacts and open a contact's details", async ({ page, proof }) => 
 ```
 
 - `proof.chapter(title, description?)` shows a title card in the video
+- `proof.narrate(text, { highlight?, label?, color?, zoom?, criterion?, action?, pauseAfterMs? })`
+  synthesizes spoken narration (local Kokoro TTS by default), optionally draws
+  a bounding box and smooth restrained zoom around `highlight`, executes
+  `action` in sync with speech, records the acceptance criterion, and emits
+  synchronized `.srt`/`.vtt` captions and `transcript.txt`
+- `proof.highlight(target, { label?, color? })` and `proof.clearHighlight()`
+  draw or clear a bounding box and callout badge around a Playwright locator
+- `proof.zoom(target, { scale? })` and `proof.resetZoom()` apply or reset a
+  smooth restrained camera zoom focused on the target element
+- `proof.criterion(id, description, verified?)` records an explicit acceptance
+  criterion and timestamp into `evidence.json`
 - `proof.shot(name, { caption?, target?, ignore? })` saves a still. The name is
   kebab-case and is the key follow-up comments diff by, so keep it stable
   across commits. `target` shoots one element. `ignore` takes locators whose
@@ -311,7 +353,9 @@ Conventions:
 - `pressSequentially(text, { delay: 60 })` where typing should be visible,
   `fill` where it should not
 - no `waitForTimeout` except through `dwell`
-- keep a walkthrough under about 30 seconds; split longer stories into tests
+- target 30 to 120 seconds for straightforward narrated verification walkthroughs
+  (keep legacy silent clips under ~30 seconds); split complex changes into
+  multiple focused flows
 - the title reads as a sentence about what the reviewer sees; it heads the PR
   section
 
@@ -323,9 +367,10 @@ pnpm aria /app/contacts            # whole page
 pnpm aria /app/contacts main       # one region, fewer tokens
 ```
 
-Do not read the video or screenshot your way around the page. Read a still
-only when the change is a visual judgment (spacing, colour, layout) that the
-assertions cannot make.
+Never drive the app interactively by screenshotting your way around a page.
+After a narrated flow finishes, inspect `ffprobe` metadata (automated by
+`pnpm video-evidence`) and check representative frames across beats to confirm
+legibility, bounding boxes, and caption placement before publishing.
 
 ## When a flow fails
 
@@ -333,12 +378,15 @@ The list reporter prints the failing step and its locator. Failures keep a
 Playwright trace (DOM snapshots, network, console) and the reporter prints its
 path; open it with `pnpm exec playwright show-trace <trace.zip>` when the error
 line is not enough. A failed flow's frames are dropped instead of encoded
-(`QA_VIDEO_ON_FAIL=1` keeps them).
+(`QA_VIDEO_ON_FAIL=1` keeps them). Narrated `pnpm video-evidence` runs also
+preserve `trace.zip` alongside `raw.mp4`, `video.mp4`, `captions.srt`,
+`captions.vtt`, and `transcript.txt` on passing flows.
 
 ## Recording settings
 
-1920x1080 at 30 fps, H.264 CRF 18 (`slow` preset), yuv420p so every browser's
-player shows it. A clip over 10 MB is re-encoded smaller. Frames come from
+1920x1080 at 30 fps, H.264 CRF 18 (`slow` preset), yuv420p plus 48 kHz stereo
+AAC audio for narrated runs so every browser's player shows and plays it. A clip
+over 10 MB is re-encoded smaller (preserving AAC audio). Frames come from
 Playwright's screencast at full size and are encoded here, because Playwright's
 built-in `video` option is VP8 at 1 Mbit/s and smears text. The video starts at
 the first painted frame, not on the blank page before the app renders. The
@@ -355,6 +403,16 @@ smaller screencast first, and the recorder refuses frames below 1080p.
 | `QA_SLOWMO` | `250` | ms between actions, so a viewer can follow |
 | `QA_MAX_VIDEO_MB` | `10` | re-encode above this |
 | `QA_VIDEO_ON_FAIL` | | `1` encodes failed flows too |
+| `QA_NARRATED` | `0` (`1` via `video-evidence`) | enable TTS narration, burned captions, `raw.mp4`, and `trace.zip` |
+| `QA_SURFACE` | `web` | target surface (`web`, `admin`, `site`, `backend`) |
+| `QA_TTS_PROVIDER` | `kokoro` | `kokoro` (local default), `espeak` (local), `openai`, or `elevenlabs` |
+| `QA_TTS_VOICE` | `af_heart` | voice name for the active TTS provider |
+| `QA_TTS_SPEED` | `1.05` | speech rate multiplier (`0.5` to `2.5`) |
+| `QA_TTS_ALLOW_FALLBACK` | `0` | `1` allows local `espeak-ng` fallback when Kokoro fails |
+| `QA_TTS_ALLOW_CLOUD` | `0` | `1` explicitly opts in to cloud TTS (`openai` or `elevenlabs`) |
+| `QA_TTS_CLOUD_FALLBACK` | | explicit cloud fallback provider (`openai` or `elevenlabs`; requires `QA_TTS_ALLOW_CLOUD=1`) |
+| `QA_KOKORO_MODEL_DIR` | `~/.cache/warmbly-tts/kokoro` | directory holding verified Kokoro ONNX model and voices |
+| `QA_KOKORO_AUTO_DOWNLOAD` | `0` | `1` downloads verified Kokoro assets on demand if missing |
 | `QA_STACK_IDLE_MIN` | `60` | stop an unused stack after this long; `0` never |
 | `QA_LOCK_WAIT_MIN` | `30` | how long a recording waits for another to finish |
 | `QA_WEB_URL`, `QA_API_URL`, `QA_MAILPIT_URL` | this worktree's stack | record a stack the harness did not start |

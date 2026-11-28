@@ -235,23 +235,82 @@ is `make cli-check` (and `make cli-sha` after any edit).
 Do not:
 
 - do not run `go build ./...`, `pnpm build`, or docker image builds as a "did it work" check. They are slow and are not what CI gates on. `go run` (via the make dev targets) already compiles; `make fmt` + `make lint` + `pnpm typecheck` are the real signals.
-- do not write Python or ad-hoc browser scripts, and do not drive the app step by step from screenshots or accessibility snapshots. Browser automation lives in `qa/` and only records proof for a PR (below); it is not a test gate, and manual verification against the native dev stack stays the user's job.
-- do not run the Go test suite as a default gate unless the task is specifically about those tests.
+- do not write Python or ad-hoc browser scripts, and do not drive the app step by step from screenshots or accessibility snapshots. Browser automation and video evidence capture live in `qa/` (below).
+- do not run the Go test suite as a default gate unless the task is specifically about those tests or verifying changed behavior for a PR.
 - do not push hoping CI passes; a `gofmt -l` / `make lint` / `pnpm typecheck` failure is always a real CI failure.
 
-### Visual proof on pull requests
+### Mandatory narrated video evidence and independent review for pull requests
 
-Record proof only for a UI change a reviewer should actually see; most changes need none. `qa/` is the harness and `qa/README.md` is its playbook; read it before the first recording.
+Every implementation thread, across every task, feature, bug fix, refactor, and
+subsequent review correction, MUST automatically execute the `pr-video-evidence`
+skill (`skills/pr-video-evidence/SKILL.md` and the Warmbly adaptation in
+`.agents/skills/pr-video-evidence/SKILL.md`) before declaring implementation
+work complete or marking a pull request ready for review. This is a requirement
+for all pull requests.
 
-- record for: a new page, dialog, drawer or multi-step flow; a redesigned or re-laid-out screen; a changed interaction (new controls, new states, a different path through a task); a visible bug fix where the before was visibly broken; or when the user asks for it
-- skip for: anything without a visible change (backend, API, migrations, workers, tests, CI, docs, refactors, dependency bumps) and small visual tweaks (copy, a label, an icon, spacing or colour nudges), which the PR text describes instead. When unsure, skip
-- a follow-up commit is re-recorded only when it changes what the proof shows
-
-- write a scripted flow in `qa/flows/` from the code you changed, run `pnpm proof <filter>` in `qa/`, and read only pass or the failing step. Never screenshot your way around the page; `pnpm aria <path>` prints the accessibility tree when you need a selector
-- record against this worktree's own stack (`pnpm stack up`, in the smallest of `lite`, `full`, `sandbox` the flow needs), never another session's and never anything but localhost: the repository is public and so is everything attached to its PRs
-- publish with `pnpm share` once the PR exists. The first publish goes into the PR description; every later one is a comment showing before/after of only the stills that changed. Record follow-ups with `pnpm proof:fresh` so the comparison starts from fresh seed data. Media reaches GitHub only through `gh --attach`, never an image host, a commit or another repository
-- keep shot names stable across commits, because follow-up comments diff stills by name
-- the machine is shared: record from the main agent, never from fanned-out subagents (a machine-wide lock runs one recording at a time, so they would only queue while each holds a context), and `pnpm stack down` once the proof is published
+- **independent engineering review before recording.** Every substantive
+  implementation must undergo independent read-only engineering review before
+  generating final video evidence. Dispatch Warmbly's core review team (Code &
+  Architecture Critic, Diff & Verification Reviewer, Security & Compliance
+  Reviewer) plus applicable domain specialists (Frontend/UI, Go Backend & API,
+  Worker & Deliverability, Database & Migrations, Self-Host & Installer,
+  DevX & QA Harness). Consolidate findings, resolve all P0/P1 blocking defects
+  (and P2 unless explicitly accepted), and return corrections for independent
+  re-review. The implementing agent must never be the sole reviewer of its own
+  implementation, and review-only subagents must not recursively initiate this
+  workflow
+- **actual running application with isolated seed data.** Record against this
+  worktree's own isolated stack (`pnpm stack up` in `qa/`, in the smallest of
+  `lite`, `full`, `sandbox` the flow needs), never another session's stack and
+  never anything but localhost: the repository is public and so is everything
+  attached to its PRs. Never expose credentials, tokens, real financial data, or
+  customer data, and never commit binary recording artifacts to the repository
+- **narrated, annotated verification profile.** Use `pnpm video-evidence` in
+  `qa/` (extending the existing `qa/` Playwright harness; existing silent
+  `pnpm proof <filter>` flows remain intact). Recordings default to 1920x1080 at
+  30 fps, H.264 video + AAC audio (`yuv420p`), using local Kokoro TTS by default
+  (with an approved cloud TTS provider only as an explicit configured fallback),
+  synchronized spoken narration, visible cursor movements and click indicators,
+  bounding boxes and highlights, smooth restrained zoom where helpful, legible
+  burned-in captions plus `.srt`/`.vtt` and `transcript.txt`, preserved raw
+  footage (`raw.mp4`) and Playwright trace (`trace.zip`), and a structured
+  `evidence.json` manifest bound to the exact `HEAD` commit SHA. No music,
+  promotional language, or decorative animations
+- **backend, infrastructure, and non-UI changes.** For changes without a
+  user-facing interface, demonstrate observable behavior through
+  `pnpm video-evidence --surface backend` (narrated terminal recordings of real
+  API requests, database assertions, worker behavior, or test execution). For
+  genuinely non-demonstrable changes, record an explicit `--not-applicable`
+  justification with equivalent verification artifacts; never silently skip
+  verification
+- **write scripted flows, inspect before delivery, and publish via `gh`.**
+  Write scripted flows in `qa/flows/` from the code you changed (use
+  `pnpm aria <path>` when you need a selector; never screenshot your way around
+  a page). Inspect the final recording with `ffprobe` and representative frame
+  checks before publishing. Deliver the playable MP4, structured PR evidence
+  summary, CI metadata block, and consolidated review report using `pnpm share`
+  (first publish updates the PR description; follow-ups post before/after
+  comments and refresh the commit metadata). Media reaches GitHub only through
+  `gh --attach`, never an image/video host, a commit, or another repository.
+  Keep shot names stable across commits because follow-up comments diff stills
+  by name
+- **PR feedback loop and freshness.** After human review comments or annotated
+  video feedback, inspect every marked frame and comment, convert feedback into
+  acceptance criteria, implement fixes, repeat applicable independent reviews
+  and automated verification, record a fresh narrated video against the new
+  commit (`--fresh` to re-seed cleanly), attach it to the PR, and explicitly
+  state which comments were addressed and which remain outstanding. Never reuse
+  a recording from an earlier commit as evidence for subsequent changes
+- **draft gate and failure handling.** Keep incomplete pull requests in draft.
+  Missing, failed, incomplete, or stale evidence blocks readiness for review
+  (validated by the `pr-video-evidence` GitHub Actions check). If verification
+  or recording fails, report the exact blocker and leave the PR in draft; never
+  fabricate evidence or bypass quality gates. Never merge without explicit human
+  authorization
+- **the machine is shared:** record from the main agent, never from fanned-out
+  subagents (a machine-wide lock runs one recording at a time, so they would
+  only queue while each holds a context), and run `pnpm stack down` once the
+  evidence is published
 
 ### Blog covers share one format
 
@@ -454,12 +513,12 @@ API keys with the `REALTIME_SUBSCRIBE` permission (bit 11) can connect to the sa
 - `realtime/`: websocket fanout service
 - `web/`: in-product frontend (dashboard). Customer-facing only: it holds no platform-admin screens, and operator tooling must not be added back here
 - `admin/`: platform admin panel (:5174), the single operator surface. Workers, users, orgs, warmup, campaigns, analytics, audit. Every route sits behind `RequireAdmin` and the backend's `RequireAdminPermission` gates
-- `qa/`: the proof harness (scripted Playwright flows recording 1080p walkthroughs and stills for pull requests, published with `gh --attach`). Its own package; see `qa/README.md`
+- `qa/`: the proof and narrated video evidence harness (scripted Playwright UI flows, backend terminal/API evidence recorder, local Kokoro TTS narration, 1080p H.264 + AAC walkthroughs, captions, stills, and structured PR manifests published with `gh --attach`). Its own package; see `qa/README.md`
 - `site/`: public marketing site (Astro 5 + Tailwind v4). `site/public/install.sh` is the self-host installer served at warmbly.com/install.sh and `site/public/cli.sh` is the CLI installer served at warmbly.com/cli.sh (with `cli.ps1` for Windows), each with its checksum next to it; see the rules above before touching either
 - `deploy/`: production deploy manifests, infrastructure, and runtime config. `deploy/split-cloud/` is the three-provider shape (control plane on a container host, bus + cache + fleet on machines you own, database + root key + object store in a cloud region), documented at `docs/content/docs/development/split-deployment.mdx`
 - `docs/`: documentation site (docs.warmbly.com); product guides, API reference, and self-hosting/engineering docs under `content/docs/development/`
 - `scripts/`: one-off tooling (codegen, migrations, installer checks, local dev utilities)
-- `skills/`: agent playbooks shipped with the repo (`warmbly-cli` for the `warmbly` CLI, `warmbly-api` for the same product surface through `warmblyctl`, `warmbly-ops` for instance administration, `warmbly-install` for standing an instance up and moving it). A command an operator can run is not usable by an agent until it is in one of these
+- `skills/`: agent playbooks shipped with the repo (`warmbly-cli` for the `warmbly` CLI, `warmbly-api` for the same product surface through `warmblyctl`, `warmbly-ops` for instance administration, `warmbly-install` for standing an instance up and moving it, and `pr-video-evidence` for mandatory independent review and narrated PR video verification, with its Warmbly integration in `.agents/skills/pr-video-evidence/`). A command an operator can run is not usable by an agent until it is in one of these
 
 ## Worker Topology
 

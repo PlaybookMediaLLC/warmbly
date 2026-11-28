@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,4 +65,19 @@ export function authFile(email: string = env.email): string {
   const host = new URL(env.webURL).host.replace(/[^a-z0-9]+/gi, "_");
   const who = email === env.email ? "" : `__${email.replace(/[^a-z0-9]+/gi, "_")}`;
   return join(AUTH_DIR, `${host}${who}.json`);
+}
+
+export function git(...args: string[]): string {
+  return execFileSync("git", args, { cwd: QA_DIR, encoding: "utf8" }).trim();
+}
+
+export function detectRepository(): string {
+  try {
+    const remote = git("remote", "get-url", "origin");
+    const match = remote.match(/github\.com[:/]([^/]+\/[^/.]+?)(?:\.git)?$/);
+    if (match) return match[1];
+  } catch {
+    // Fallback when no origin remote is configured.
+  }
+  return "PlaybookMediaLLC/warmbly";
 }

@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { authFile, env } from "../lib/env.ts";
+import { checkKokoro } from "../lib/tts.ts";
 
 let failed = false;
 
@@ -41,7 +42,31 @@ report(atLeast(node, [22, 18]), `node ${node} (22.18+ runs the TypeScript script
 
 const ffmpeg = run("ffmpeg", ["-hide_banner", "-encoders"]);
 report(ffmpeg.ok, "ffmpeg on PATH", "install ffmpeg (pacman -S ffmpeg / apt install ffmpeg / brew install ffmpeg)");
-if (ffmpeg.ok) report(/libx264/.test(ffmpeg.out), "ffmpeg has libx264", "install an ffmpeg build with libx264 (the distro package has it)");
+if (ffmpeg.ok) {
+  report(/libx264/.test(ffmpeg.out), "ffmpeg has libx264", "install an ffmpeg build with libx264 (the distro package has it)");
+  report(/\baac\b/.test(ffmpeg.out), "ffmpeg has aac encoder", "install an ffmpeg build with AAC audio encoding");
+  const filters = run("ffmpeg", ["-hide_banner", "-filters"]);
+  report(/\bsubtitles\b/.test(filters.out), "ffmpeg has subtitles (libass) filter", "install ffmpeg built with libass");
+}
+const ffprobe = run("ffprobe", ["-version"]);
+report(ffprobe.ok, "ffprobe on PATH", "install ffmpeg (includes ffprobe)");
+const ttsProvider = (process.env.QA_TTS_PROVIDER ?? "kokoro").toLowerCase();
+if (ttsProvider === "kokoro") {
+  const kokoro = checkKokoro();
+  report(
+    kokoro.ok,
+    "local Kokoro ONNX TTS ready",
+    "pip install kokoro-onnx soundfile && python3 scripts/kokoro_tts.py --download-models",
+  );
+} else if (ttsProvider === "espeak") {
+  report(run("espeak-ng", ["--version"]).ok, "espeak-ng on PATH (QA_TTS_PROVIDER=espeak)", "apt install espeak-ng");
+} else {
+  report(
+    process.env.QA_TTS_ALLOW_CLOUD === "1",
+    `cloud TTS opt-in active (QA_TTS_PROVIDER=${ttsProvider})`,
+    "set QA_TTS_ALLOW_CLOUD=1 and the provider API key, or switch to default local Kokoro",
+  );
+}
 
 const exe = chromium.executablePath();
 report(existsSync(exe), "Playwright Chromium installed", "pnpm exec playwright install chromium");

@@ -831,6 +831,9 @@ jobs:
       - name: Flows load
         run: pnpm exec playwright test --list
 
+      - name: PR evidence validator tests
+        run: node --test ../.github/scripts/validate-pr-evidence.test.mjs
+
   admin-ci:
     name: Admin CI
     needs: changes
